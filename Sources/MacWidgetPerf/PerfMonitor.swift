@@ -30,6 +30,14 @@ final class PerfMonitor: ObservableObject {
     @Published var diskPeak:    Double = 10_000_000             // learned max (bytes/sec)
     @Published var netDownPeak: Double = NetworkMaxStore.floor  // learned max (bytes/sec)
 
+    // Disk space used on the user's home volume (0..100 %) and memory in use (0..100 %)
+    @Published var diskSpacePercent: Double = 0
+    @Published var diskUsedBytes:    Double = 0
+    @Published var diskTotalBytes:   Double = 0
+    @Published var memPercent:       Double = 0
+    @Published var memUsedBytes:     Double = 0
+    @Published var memTotalBytes:    Double = Double(ProcessInfo.processInfo.physicalMemory)
+
     // Top process over the rolling window
     @Published var topProcessName:    String? = nil
     @Published var topProcessPercent: Double  = 0
@@ -54,6 +62,10 @@ final class PerfMonitor: ObservableObject {
     private var diskMax:           Double = 10_000_000
     private let diskAlpha:         Double = 0.4
     private let diskDecayPerTick:  Double = 0.9995
+
+    // Disk-space state — capacity changes slowly, so poll it infrequently
+    private var diskSpaceLastSample: Date = .distantPast
+    private let diskSpaceInterval:   Double = 30
 
     // Network state — per-interface byte counters, EMA smoother, and learned max store
     private var prevIfBytes:     [String: (rx: UInt64, tx: UInt64)] = [:]
@@ -117,6 +129,8 @@ final class PerfMonitor: ObservableObject {
         let (disk, diskNorm, diskEffMax)   = sampleDisk()
         let (netDown, netNorm, netMax)     = sampleNetwork()
         let top                            = processCpuMonitor.topProcess(windowSeconds: historySeconds)
+        let mem                            = sampleMemory()
+        let space                          = sampleDiskSpaceIfDue()
 
         DispatchQueue.main.async { [self] in
             currentCpu     = cpu
@@ -127,6 +141,17 @@ final class PerfMonitor: ObservableObject {
             topProcessPercent = top?.percent ?? 0
 
             diskPeak    = diskEffMax
+
+            if let mem {
+                memUsedBytes  = mem.used
+                memTotalBytes = mem.total
+                memPercent    = mem.total > 0 ? min(100, mem.used / mem.total * 100) : 0
+            }
+            if let space {
+                diskUsedBytes    = space.used
+                diskTotalBytes   = space.total
+                diskSpacePercent = space.total > 0 ? min(100, space.used / space.total * 100) : 0
+            }
             netDownPeak = netMax
 
             append(to: &cpuSamples,     value: cpu / 100.0)
@@ -243,6 +268,51 @@ final class PerfMonitor: ObservableObject {
 
         let effectiveMax = max(diskMax, diskFloor)
         return (rawRate, min(1, diskSmoothed / effectiveMax), effectiveMax)
+    }
+
+    // MARK: - Memory (Mach VM statistics)
+
+    /// Memory "used" the way Activity Monitor reports it:
+    /// app memory (anonymous pages minus purgeable) + wired + compressed.
+    /// File-backed cache that macOS can reclaim counts as free.
+    private func sampleMemory() -> (used: Double, total: Double)? {
+        var stats = vm_statistics64_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let kr = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard kr == KERN_SUCCESS else { return nil }
+
+        let page     = Double(vm_kernel_page_size)
+        let anon     = Double(stats.internal_page_count)
+        let purgable = Double(stats.purgeable_count)
+        let wired    = Double(stats.wire_count)
+        let compress = Double(stats.compressor_page_count)
+        let used     = (max(0, anon - purgable) + wired + compress) * page
+        return (used, Double(ProcessInfo.processInfo.physicalMemory))
+    }
+
+    // MARK: - Disk space (home volume)
+
+    /// Used / total bytes for the volume holding the user's home folder
+    /// (the APFS Data volume on modern macOS). Available space includes
+    /// purgeable storage, matching Finder and System Settings ▸ Storage.
+    private func sampleDiskSpaceIfDue() -> (used: Double, total: Double)? {
+        let now = Date()
+        guard now.timeIntervalSince(diskSpaceLastSample) >= diskSpaceInterval else { return nil }
+        diskSpaceLastSample = now
+
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        guard let v = try? home.resourceValues(forKeys: [.volumeTotalCapacityKey,
+                                                         .volumeAvailableCapacityForImportantUsageKey,
+                                                         .volumeAvailableCapacityKey]),
+              let total = v.volumeTotalCapacity, total > 0 else { return nil }
+        let avail = v.volumeAvailableCapacityForImportantUsage.map { Double($0) }
+                 ?? v.volumeAvailableCapacity.map { Double($0) } ?? 0
+        let t = Double(total)
+        return (max(0, t - avail), t)
     }
 
     // MARK: - Network (getifaddrs) — Windows-style rolling learned max

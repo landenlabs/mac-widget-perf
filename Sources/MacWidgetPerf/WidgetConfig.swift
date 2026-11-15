@@ -66,11 +66,14 @@ struct WidgetConfig: Codable {
     var showLegend:     Bool = true
     var showGrid:       Bool = true
     var showTopProcess: Bool = true
+    var showDiskSpaceBar: Bool = false   // left-side bar: % of user disk used
+    var showMemoryBar:    Bool = false   // right-side bar: % of physical memory used
 
     // Colors
     var cpuColor:     GraphColor = .blue
     var diskColor:    GraphColor = .orange
     var networkColor: GraphColor = .green
+    var memoryColor:  GraphColor = .pink
 
     // Position per screen layout
     var positionX:       Double = 40.0
@@ -86,6 +89,13 @@ struct WidgetConfig: Codable {
     static let headerHeight: Double = 20
     static let legendHeight: Double = 18
     static let verticalPadding: Double = 16
+
+    /// Allowed graph dimensions — shared by the Settings sliders and edge-drag resizing.
+    static let graphWidthRange:  ClosedRange<Double> = 160...600
+    static let graphHeightRange: ClosedRange<Double> = 40...240
+
+    /// Window height that isn't graph (title, legend, padding).
+    var chromeHeight: Double { Double(windowSize.height) - graphHeight }
 
     var windowSize: CGSize {
         let titleH  = showTitle  ? WidgetConfig.headerHeight : 0
@@ -104,7 +114,8 @@ struct WidgetConfig: Codable {
     enum CodingKeys: String, CodingKey {
         case id, sampleInterval, historySeconds, graphWidth, graphHeight, backgroundOpacity
         case showCpu, showDisk, showNetwork, showTitle, showLegend, showGrid, showTopProcess
-        case cpuColor, diskColor, networkColor
+        case showDiskSpaceBar, showMemoryBar
+        case cpuColor, diskColor, networkColor, memoryColor
         case positionX, positionY, screenPositions
     }
 
@@ -123,9 +134,12 @@ struct WidgetConfig: Codable {
         showLegend        = (try? c.decode(Bool.self,       forKey: .showLegend))        ?? true
         showGrid          = (try? c.decode(Bool.self,       forKey: .showGrid))          ?? true
         showTopProcess    = (try? c.decode(Bool.self,       forKey: .showTopProcess))    ?? true
+        showDiskSpaceBar  = (try? c.decode(Bool.self,       forKey: .showDiskSpaceBar))  ?? false
+        showMemoryBar     = (try? c.decode(Bool.self,       forKey: .showMemoryBar))     ?? false
         cpuColor          = (try? c.decode(GraphColor.self, forKey: .cpuColor))          ?? .blue
         diskColor         = (try? c.decode(GraphColor.self, forKey: .diskColor))         ?? .orange
         networkColor      = (try? c.decode(GraphColor.self, forKey: .networkColor))      ?? .green
+        memoryColor       = (try? c.decode(GraphColor.self, forKey: .memoryColor))       ?? .pink
         positionX         = (try? c.decode(Double.self,     forKey: .positionX))         ?? 40.0
         positionY         = (try? c.decode(Double.self,     forKey: .positionY))         ?? 400.0
         screenPositions   = (try? c.decode([String: ScreenPosition].self, forKey: .screenPositions)) ?? [:]

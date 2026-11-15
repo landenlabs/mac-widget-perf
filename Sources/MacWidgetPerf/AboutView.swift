@@ -104,6 +104,8 @@ struct AboutView: View {
                     infoRow("CPU",     "Processor load (0–100%), all cores combined")
                     infoRow("Disk",    "Combined read + write bytes/sec, auto-scaled to learned peak")
                     infoRow("Network", "Download bytes/sec, auto-scaled to learned peak")
+                    infoRow("Disk bar", "Optional left bar: % of the home volume used, filling from the bottom")
+                    infoRow("Mem bar",  "Optional right bar: % of physical memory in use (app + wired + compressed)")
                 }
 
                 VStack(alignment: .leading, spacing: 8) {

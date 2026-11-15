@@ -101,7 +101,12 @@ final class WidgetWindowManager: NSObject {
 
     private func rebuildContent(win: NSWindow) {
         let root = ContentView(monitor: monitor, appSettings: appSettings, configId: configId)
-        win.contentViewController = NSHostingController(rootView: root)
+        let host = NSHostingController(rootView: root)
+        // Window size is driven explicitly (initial rect, settings sink, edge-drag resize);
+        // don't let SwiftUI's fixed frame pin the window's min/max size mid-drag.
+        host.sizingOptions = []
+        win.contentViewController = host
+        win.setContentSize(config.windowSize)
     }
 
     func updatePosition() {
@@ -134,6 +139,24 @@ final class WidgetWindowManager: NSObject {
         contentView.addSubview(overlay, positioned: .above, relativeTo: nil)
         dragOverlay = overlay
         (win as? WidgetWindow)?.onDragMove = overlay.onMove
+        (win as? WidgetWindow)?.onResize = { [weak self] proposed in
+            self?.applyResize(proposed) ?? proposed
+        }
+    }
+
+    /// Converts a proposed window size to graph dimensions, clamps them to the slider ranges,
+    /// stores them in settings, and returns the resulting window size.
+    private func applyResize(_ proposed: NSSize) -> NSSize {
+        var cfg = config
+        let wr = WidgetConfig.graphWidthRange, hr = WidgetConfig.graphHeightRange
+        let gw = min(max(Double(proposed.width).rounded(), wr.lowerBound), wr.upperBound)
+        let gh = min(max((Double(proposed.height) - cfg.chromeHeight).rounded(), hr.lowerBound), hr.upperBound)
+        if gw != cfg.graphWidth || gh != cfg.graphHeight {
+            cfg.graphWidth  = gw
+            cfg.graphHeight = gh
+            appSettings.update(cfg)
+        }
+        return cfg.windowSize
     }
 
     private func disableDragMode() {
@@ -142,6 +165,7 @@ final class WidgetWindowManager: NSObject {
         dragOverlay?.removeFromSuperview()
         dragOverlay = nil
         (win as? WidgetWindow)?.onDragMove = nil
+        (win as? WidgetWindow)?.onResize   = nil
         win.level              = desktopLevel
         win.ignoresMouseEvents = true
         if let origin = win.screen != nil ? Optional(win.frame.origin) : nil {
@@ -166,27 +190,55 @@ final class WidgetWindow: NSWindow {
 
     /// Set while in drag mode; handles the drag before any view (incl. SwiftUI's) sees the event.
     var onDragMove: ((NSPoint) -> Void)?
-    private var dragStart: NSPoint = .zero
-    private var winStart:  NSPoint = .zero
+    /// Set while in drag mode; takes a proposed window size and returns the size actually applied
+    /// (clamped to the allowed graph range). Grabbing an edge/corner resizes instead of moving.
+    var onResize: ((NSSize) -> NSSize)?
+
+    private var dragStart:   NSPoint = .zero
+    private var startFrame:  NSRect  = .zero
+    private var resizeEdges: ResizeEdges = []
 
     override func sendEvent(_ event: NSEvent) {
         guard onDragMove != nil else { return super.sendEvent(event) }
         switch event.type {
         case .leftMouseDown:
-            dragStart = NSEvent.mouseLocation
-            winStart  = frame.origin
-            NSCursor.closedHand.set()
+            dragStart   = NSEvent.mouseLocation
+            startFrame  = frame
+            resizeEdges = onResize == nil ? [] : ResizeEdges.hit(event.locationInWindow, in: frame.size)
+            if resizeEdges.isEmpty { NSCursor.closedHand.set() }
         case .leftMouseDragged:
             let loc = NSEvent.mouseLocation
-            let origin = NSPoint(x: winStart.x + loc.x - dragStart.x,
-                                 y: winStart.y + loc.y - dragStart.y)
-            setFrameOrigin(origin)
-            onDragMove?(origin)
+            let dx = loc.x - dragStart.x, dy = loc.y - dragStart.y
+            if resizeEdges.isEmpty {
+                let origin = NSPoint(x: startFrame.origin.x + dx, y: startFrame.origin.y + dy)
+                setFrameOrigin(origin)
+                onDragMove?(origin)
+            } else {
+                resize(dx: dx, dy: dy)
+            }
         case .leftMouseUp:
-            NSCursor.openHand.set()
+            if resizeEdges.isEmpty { NSCursor.openHand.set() }
+            resizeEdges = []
             onDragMove?(frame.origin)
         default:
             super.sendEvent(event)
         }
+    }
+
+    /// Resize from `startFrame`, keeping the edges opposite the grabbed ones fixed.
+    private func resize(dx: CGFloat, dy: CGFloat) {
+        guard let onResize else { return }
+        var w = startFrame.width, h = startFrame.height
+        if resizeEdges.contains(.right)  { w += dx }
+        if resizeEdges.contains(.left)   { w -= dx }
+        if resizeEdges.contains(.top)    { h += dy }
+        if resizeEdges.contains(.bottom) { h -= dy }
+
+        let size = onResize(NSSize(width: w, height: h))
+        var origin = startFrame.origin
+        if resizeEdges.contains(.left)   { origin.x = startFrame.maxX - size.width }
+        if resizeEdges.contains(.bottom) { origin.y = startFrame.maxY - size.height }
+        setFrame(NSRect(origin: origin, size: size), display: true)
+        onDragMove?(origin)
     }
 }

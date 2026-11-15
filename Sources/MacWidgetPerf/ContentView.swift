@@ -16,14 +16,32 @@ struct ContentView: View {
                 titleHeader
             }
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.black.opacity(0.25))
-                    .frame(height: config.graphHeight)
+            HStack(spacing: 4) {
+                if config.showDiskSpaceBar {
+                    LevelBarView(percent: monitor.diskSpacePercent, color: config.diskColor.color)
+                        .frame(width: Self.levelBarWidth, height: config.graphHeight)
+                        .help(String(format: "Disk: %@ / %@ used (%.0f%%)",
+                                     formatGB(monitor.diskUsedBytes), formatGB(monitor.diskTotalBytes),
+                                     monitor.diskSpacePercent))
+                }
 
-                StripChartView(series: activeSeries, showGrid: config.showGrid)
-                    .frame(height: config.graphHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                ZStack {
+                    RoundedRectangle(cornerRadius: 4)
+                        .fill(Color.black.opacity(0.25))
+                        .frame(height: config.graphHeight)
+
+                    StripChartView(series: activeSeries, showGrid: config.showGrid)
+                        .frame(height: config.graphHeight)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+
+                if config.showMemoryBar {
+                    LevelBarView(percent: monitor.memPercent, color: config.memoryColor.color)
+                        .frame(width: Self.levelBarWidth, height: config.graphHeight)
+                        .help(String(format: "Memory: %@ / %@ used (%.0f%%)",
+                                     formatGB(monitor.memUsedBytes), formatGB(monitor.memTotalBytes),
+                                     monitor.memPercent))
+                }
             }
 
             if config.showLegend {
@@ -38,6 +56,8 @@ struct ContentView: View {
         )
         .frame(width: config.windowSize.width, height: config.windowSize.height)
     }
+
+    private static let levelBarWidth: CGFloat = 8
 
     // MARK: - Title
 
@@ -130,7 +150,33 @@ struct ContentView: View {
         }
     }
 
+    private func formatGB(_ bytes: Double) -> String {
+        String(format: "%.1f GB", bytes / 1_000_000_000)
+    }
+
     private func formatDuration(_ s: Double) -> String {
         Int(s) < 60 ? "\(Int(s))s" : "\(Int(s) / 60)m"
+    }
+}
+
+// MARK: - LevelBarView
+
+/// Narrow vertical gauge that fills from the bottom: 0 % empty, 100 % full height.
+struct LevelBarView: View {
+    let percent: Double   // 0..100
+    let color:   Color
+
+    var body: some View {
+        GeometryReader { geo in
+            let fraction = CGFloat(min(1, max(0, percent / 100)))
+            ZStack(alignment: .bottom) {
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Color.black.opacity(0.25))
+                Rectangle()
+                    .fill(color)
+                    .frame(height: geo.size.height * fraction)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+        }
     }
 }

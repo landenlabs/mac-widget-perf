@@ -51,6 +51,7 @@ struct SettingsView: View {
                 colorPicker("CPU color", selection: cfg.cpuColor)
                 colorPicker("Disk color", selection: cfg.diskColor)
                 colorPicker("Network color", selection: cfg.networkColor)
+                colorPicker("Memory bar color", selection: cfg.memoryColor)
             }
 
             // ── Chart Elements ────────────────────────────────────────────
@@ -59,6 +60,8 @@ struct SettingsView: View {
                 Toggle("Show top CPU process in title", isOn: cfg.showTopProcess)
                 Toggle("Show legend", isOn: cfg.showLegend)
                 Toggle("Show grid lines", isOn: cfg.showGrid)
+                Toggle("Show disk space bar (left side, % used)", isOn: cfg.showDiskSpaceBar)
+                Toggle("Show memory bar (right side, % of RAM in use)", isOn: cfg.showMemoryBar)
             }
 
             // ── Graph Size ────────────────────────────────────────────────
@@ -67,14 +70,14 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Width: \(Int(w)) pt")
                         .font(.caption).foregroundColor(.secondary)
-                    Slider(value: cfg.graphWidth, in: 160...600, step: 10)
+                    Slider(value: cfg.graphWidth, in: WidgetConfig.graphWidthRange, step: 10)
                 }
 
                 let h = appSettings.configs.first(where: { $0.id == configId })?.graphHeight ?? 100
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Height: \(Int(h)) pt")
                         .font(.caption).foregroundColor(.secondary)
-                    Slider(value: cfg.graphHeight, in: 40...240, step: 5)
+                    Slider(value: cfg.graphHeight, in: WidgetConfig.graphHeightRange, step: 5)
                 }
             }
 

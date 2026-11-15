@@ -50,13 +50,15 @@ A lightweight, transparent **System Performance desktop widget** for macOS. Disp
 - **EMA smoothing** — exponential moving average removes jitter while keeping the chart responsive
 - **Transparent overlay** — sits directly on the desktop wallpaper, no Dock icon or taskbar clutter
 - **Per-screen position memory** — widget remembers its position for every monitor layout
-- **Drag to reposition** — move the widget via the status bar menu's drag mode
+- **Drag to reposition / resize** — in the status bar menu's drag mode, drag the middle to move the widget or an edge/corner to resize it
 - **Configurable history window** — 30 s to 10 min of rolling history
 - **Configurable sample interval** — 0.5 s, 1 s, 2 s, or 5 s
 - **Per-series color selection** — choose from 8 colors for CPU, disk, and network
 - **Toggle series** — show or hide CPU, disk, and network independently
-- **Resizable graph** — width 160–600 pt, height 40–240 pt via sliders
+- **Resizable graph** — width 160–600 pt, height 40–240 pt via sliders or by dragging the widget's edges in drag mode
 - **Grid lines** — optional horizontal reference lines
+- **Disk space bar** — optional narrow bar on the left showing how full the home (Data) volume is, filling from the bottom
+- **Memory bar** — optional narrow bar on the right showing percent of physical RAM in use (app + wired + compressed, like Activity Monitor)
 - **Adjustable background opacity** — 0–70 % semi-transparent backing panel
 - **Launch at Login** — optional macOS login item via `SMAppService`
 
@@ -93,7 +95,7 @@ The app runs as a **menu bar accessory** — no Dock icon. After launch, look fo
 
 | Item | Action |
 |------|--------|
-| **Move Widget…** | Enables drag mode — drag the widget anywhere on the desktop, click again to lock |
+| **Move Widget…** | Enables drag mode — drag the widget anywhere on the desktop, or drag an edge/corner to resize it; click again to lock |
 | **Settings… ⌘,** | Opens the Settings window |
 | **Launch at Login** | Toggles automatic startup at login |
 | **Quit ⌘Q** | Quits the app |
@@ -121,7 +123,7 @@ Open Settings via **Settings… (⌘,)** in the status bar menu.
 
 ### Colors
 
-Assign one of eight colors (Green, Cyan, Blue, Orange, Yellow, White, Red, Pink) to each series independently.
+Assign one of eight colors (Green, Cyan, Blue, Orange, Yellow, White, Red, Pink) to each series independently. The disk space bar uses the disk color; the memory bar has its own color (default Pink).
 
 ### Chart Elements
 
@@ -131,6 +133,8 @@ Assign one of eight colors (Green, Cyan, Blue, Orange, Yellow, White, Red, Pink)
 | Show top CPU process in title | Replace the generic header with the busiest process name + % |
 | Show legend | Display the live-value legend row below the chart |
 | Show grid lines | Horizontal reference lines across the chart |
+| Show disk space bar | Narrow bar left of the chart: % of the home volume used (hover for used / total GB) |
+| Show memory bar | Narrow bar right of the chart: % of physical memory in use (hover for used / total GB) |
 
 ### Graph Size
 
@@ -193,8 +197,8 @@ mac-widget-perf/
 │   ├── PerfMonitor.swift       # CPU (Mach), disk (IOKit), network (getifaddrs) sampling
 │   ├── ProcessCpuMonitor.swift # Per-process CPU tracking for top-process display
 │   ├── NetworkMaxStore.swift   # Persistent learned network peak across launches
-│   ├── WidgetWindowManager.swift # Borderless desktop window, drag mode
-│   ├── DragOverlayView.swift   # AppKit mouse-event capture for repositioning
+│   ├── WidgetWindowManager.swift # Borderless desktop window, drag mode (move + resize)
+│   ├── DragOverlayView.swift   # Drag-mode cursors and edge hit-testing for move/resize
 │   ├── SettingsView.swift      # Settings window (grouped form)
 │   ├── AboutView.swift         # About dialog
 │   ├── Version.swift           # App version constant
