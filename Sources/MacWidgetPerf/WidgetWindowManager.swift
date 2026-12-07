@@ -4,6 +4,11 @@ import SwiftUI
 import Combine
 
 // Manages one borderless desktop widget window + its PerfMonitor.
+//
+// The window is a non-activating panel just above the desktop icons (still below every
+// app window) that takes mouse events, so the title bar can be clicked to collapse/expand
+// or dragged to move, and the level bars can be hovered/clicked for their percent.
+// Clicking it never steals focus from the frontmost app.
 final class WidgetWindowManager: NSObject {
     let configId: String
 
@@ -15,9 +20,13 @@ final class WidgetWindowManager: NSObject {
 
     private(set) var isDragging = false
 
-    // Desktop level: just above the wallpaper, below normal windows
+    /// Title-bar drag in progress: mouse and window origin when it began.
+    private var moveStart: (mouse: NSPoint, origin: NSPoint)?
+
+    // Just above the desktop icons (so clicks reach the widget rather than Finder's
+    // desktop), below normal windows.
     private let desktopLevel = NSWindow.Level(
-        rawValue: Int(CGWindowLevelForKey(CGWindowLevelKey(rawValue: 2)!)) + 1
+        rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1
     )
 
     private var config: WidgetConfig {
@@ -42,17 +51,18 @@ final class WidgetWindowManager: NSObject {
         let win = WidgetWindow(
             contentRect: NSRect(x: cfg.effectiveX, y: cfg.effectiveY,
                                 width: size.width, height: size.height),
-            styleMask:   .borderless,
+            styleMask:   [.borderless, .nonactivatingPanel],
             backing:     .buffered,
             defer:       false
         )
-        win.level                = desktopLevel
-        win.backgroundColor      = .clear
-        win.isOpaque             = false
-        win.hasShadow            = false
-        win.ignoresMouseEvents   = true
-        win.isReleasedWhenClosed = false
-        win.collectionBehavior   = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        win.level                  = desktopLevel
+        win.backgroundColor        = .clear
+        win.isOpaque               = false
+        win.hasShadow              = false
+        win.isReleasedWhenClosed   = false
+        win.hidesOnDeactivate      = false
+        win.becomesKeyOnlyIfNeeded = true
+        win.collectionBehavior     = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         win.delegate             = self
 
         rebuildContent(win: win)
@@ -66,14 +76,14 @@ final class WidgetWindowManager: NSObject {
             .sink { [weak self] _ in self?.updatePosition() }
             .store(in: &cancellables)
 
-        // Resize when graph dimensions change
+        // Resize when graph dimensions / collapsed state change
         appSettings.$configs
             .compactMap { [weak self] cfgs in cfgs.first(where: { $0.id == self?.configId }) }
             .map { ($0.windowSize.width, $0.windowSize.height) }
             .removeDuplicates { $0 == $1 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] (w, h) in
-                self?.window?.setContentSize(NSSize(width: w, height: h))
+                self?.resizeKeepingTopLeft(NSSize(width: w, height: h))
             }
             .store(in: &cancellables)
 
@@ -100,13 +110,51 @@ final class WidgetWindowManager: NSObject {
     }
 
     private func rebuildContent(win: NSWindow) {
-        let root = ContentView(monitor: monitor, appSettings: appSettings, configId: configId)
-        let host = NSHostingController(rootView: root)
+        let root = ContentView(
+            monitor: monitor, appSettings: appSettings, configId: configId,
+            onTitleDrag: { [weak self] ended in self?.moveDrag(ended: ended) ?? 0 }
+        )
+        let host = WidgetHostingView(rootView: root)
         // Window size is driven explicitly (initial rect, settings sink, edge-drag resize);
         // don't let SwiftUI's fixed frame pin the window's min/max size mid-drag.
         host.sizingOptions = []
-        win.contentViewController = host
+        win.contentView = host
         win.setContentSize(config.windowSize)
+    }
+
+    /// Applies a new window size while keeping the top-left corner fixed, so collapsing
+    /// folds the widget up into its title bar instead of dropping the title downward.
+    private func resizeKeepingTopLeft(_ size: NSSize) {
+        guard let win = window else { return }
+        let old = win.frame
+        let new = NSRect(x: old.minX, y: old.maxY - size.height, width: size.width, height: size.height)
+        guard new != old else { return }
+        win.setFrame(new, display: true)
+        appSettings.updatePosition(id: configId, x: new.origin.x, y: new.origin.y)
+    }
+
+    // MARK: - Title-bar drag
+
+    /// Moves the window with the mouse. Returns how far (points) the mouse has moved since
+    /// the drag began, so the caller can tell a click (collapse) from a drag.
+    @discardableResult
+    func moveDrag(ended: Bool) -> CGFloat {
+        guard let win = window, !isDragging else { return 0 }
+        let mouse = NSEvent.mouseLocation
+        if moveStart == nil { moveStart = (mouse, win.frame.origin) }
+        guard let start = moveStart else { return 0 }
+        let dx = mouse.x - start.mouse.x, dy = mouse.y - start.mouse.y
+        let distance = hypot(dx, dy)
+        if distance >= 2 {
+            win.setFrameOrigin(NSPoint(x: start.origin.x + dx, y: start.origin.y + dy))
+        }
+        if ended {
+            moveStart = nil
+            if distance >= 2 {
+                appSettings.updatePosition(id: configId, x: win.frame.origin.x, y: win.frame.origin.y)
+            }
+        }
+        return distance
     }
 
     func updatePosition() {
@@ -128,7 +176,6 @@ final class WidgetWindowManager: NSObject {
         NSApp.activate(ignoringOtherApps: true)
         win.orderFrontRegardless()
         win.makeKey()
-        win.ignoresMouseEvents = false
 
         let overlay = DragOverlayView(frame: contentView.bounds)
         overlay.autoresizingMask = [.width, .height]
@@ -150,7 +197,9 @@ final class WidgetWindowManager: NSObject {
         var cfg = config
         let wr = WidgetConfig.graphWidthRange, hr = WidgetConfig.graphHeightRange
         let gw = min(max(Double(proposed.width).rounded(), wr.lowerBound), wr.upperBound)
-        let gh = min(max((Double(proposed.height) - cfg.chromeHeight).rounded(), hr.lowerBound), hr.upperBound)
+        // Collapsed widgets are just the title bar: only the width can change.
+        let gh = cfg.collapsed ? cfg.graphHeight
+            : min(max((Double(proposed.height) - cfg.chromeHeight).rounded(), hr.lowerBound), hr.upperBound)
         if gw != cfg.graphWidth || gh != cfg.graphHeight {
             cfg.graphWidth  = gw
             cfg.graphHeight = gh
@@ -167,7 +216,6 @@ final class WidgetWindowManager: NSObject {
         (win as? WidgetWindow)?.onDragMove = nil
         (win as? WidgetWindow)?.onResize   = nil
         win.level              = desktopLevel
-        win.ignoresMouseEvents = true
         if let origin = win.screen != nil ? Optional(win.frame.origin) : nil {
             appSettings.updatePosition(id: configId, x: origin.x, y: origin.y)
         }
@@ -183,8 +231,9 @@ extension WidgetWindowManager: NSWindowDelegate {
     }
 }
 
-/// Borderless window that can take key status and handles drag-mode mouse events itself.
-final class WidgetWindow: NSWindow {
+/// Borderless non-activating panel that can take key status and handles drag-mode mouse
+/// events itself.
+final class WidgetWindow: NSPanel {
     override var canBecomeKey:  Bool { true }
     override var canBecomeMain: Bool { false }
 
@@ -241,4 +290,12 @@ final class WidgetWindow: NSWindow {
         setFrame(NSRect(origin: origin, size: size), display: true)
         onDragMove?(origin)
     }
+}
+
+// MARK: - Hosting view
+
+/// Hosting view that takes the first click — the widget's app is never active, so without
+/// this the first click would only activate the window instead of reaching SwiftUI.
+final class WidgetHostingView: NSHostingView<ContentView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

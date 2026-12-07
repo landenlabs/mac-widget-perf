@@ -114,6 +114,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         mgr.toggleDragMode()
     }
 
+    @objc func toggleCollapsed(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        appSettings.toggleCollapsed(id: id)
+    }
+
     @objc func openSettings(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String,
               appSettings.configs.contains(where: { $0.id == id }) else { return }
@@ -163,6 +168,10 @@ extension AppDelegate: NSMenuDelegate {
             let moveItem = item(moveTitle, action: #selector(toggleDragMode))
             moveItem.representedObject = cfg.id
             menu.addItem(moveItem)
+
+            let collapseItem = item(cfg.collapsed ? "Expand" : "Collapse", action: #selector(toggleCollapsed))
+            collapseItem.representedObject = cfg.id
+            menu.addItem(collapseItem)
 
             let settingsItem = item("Settings…", action: #selector(openSettings), key: index == 0 ? "," : "")
             settingsItem.representedObject = cfg.id

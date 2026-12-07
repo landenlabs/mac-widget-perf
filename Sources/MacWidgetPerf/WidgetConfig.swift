@@ -68,6 +68,7 @@ struct WidgetConfig: Codable {
     var showTopProcess: Bool = true
     var showDiskSpaceBar: Bool = false   // left-side bar: % of user disk used
     var showMemoryBar:    Bool = false   // right-side bar: % of physical memory used
+    var collapsed:        Bool = false   // only the title bar is shown (click title to toggle)
 
     // Colors
     var cpuColor:     GraphColor = .blue
@@ -97,7 +98,14 @@ struct WidgetConfig: Codable {
     /// Window height that isn't graph (title, legend, padding).
     var chromeHeight: Double { Double(windowSize.height) - graphHeight }
 
+    /// Collapsed widgets always show the title bar (it's what you click to expand).
+    var isTitleVisible: Bool { showTitle || collapsed }
+
     var windowSize: CGSize {
+        if collapsed {
+            return CGSize(width: graphWidth,
+                          height: WidgetConfig.headerHeight + WidgetConfig.verticalPadding)
+        }
         let titleH  = showTitle  ? WidgetConfig.headerHeight : 0
         let legendH = showLegend ? WidgetConfig.legendHeight : 0
         return CGSize(
@@ -114,7 +122,7 @@ struct WidgetConfig: Codable {
     enum CodingKeys: String, CodingKey {
         case id, sampleInterval, historySeconds, graphWidth, graphHeight, backgroundOpacity
         case showCpu, showDisk, showNetwork, showTitle, showLegend, showGrid, showTopProcess
-        case showDiskSpaceBar, showMemoryBar
+        case showDiskSpaceBar, showMemoryBar, collapsed
         case cpuColor, diskColor, networkColor, memoryColor
         case positionX, positionY, screenPositions
     }
@@ -136,6 +144,7 @@ struct WidgetConfig: Codable {
         showTopProcess    = (try? c.decode(Bool.self,       forKey: .showTopProcess))    ?? true
         showDiskSpaceBar  = (try? c.decode(Bool.self,       forKey: .showDiskSpaceBar))  ?? false
         showMemoryBar     = (try? c.decode(Bool.self,       forKey: .showMemoryBar))     ?? false
+        collapsed         = (try? c.decode(Bool.self,       forKey: .collapsed))         ?? false
         cpuColor          = (try? c.decode(GraphColor.self, forKey: .cpuColor))          ?? .blue
         diskColor         = (try? c.decode(GraphColor.self, forKey: .diskColor))         ?? .orange
         networkColor      = (try? c.decode(GraphColor.self, forKey: .networkColor))      ?? .green

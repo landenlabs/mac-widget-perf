@@ -51,6 +51,8 @@ A lightweight, transparent **System Performance desktop widget** for macOS. Disp
 - **Transparent overlay** — sits directly on the desktop wallpaper, no Dock icon or taskbar clutter
 - **Per-screen position memory** — widget remembers its position for every monitor layout
 - **Drag to reposition / resize** — in the status bar menu's drag mode, drag the middle to move the widget or an edge/corner to resize it
+- **Collapsible** — click the title bar to fold the widget down to just its title; click again to expand. Drag the title bar to move the widget
+- **Usage readouts** — hover the disk or memory bar to show its percent and used/total GB over the chart; click a bar to keep the readout pinned (click again to hide)
 - **Configurable history window** — 30 s to 10 min of rolling history
 - **Configurable sample interval** — 0.5 s, 1 s, 2 s, or 5 s
 - **Per-series color selection** — choose from 8 colors for CPU, disk, and network
@@ -96,9 +98,19 @@ The app runs as a **menu bar accessory** — no Dock icon. After launch, look fo
 | Item | Action |
 |------|--------|
 | **Move Widget…** | Enables drag mode — drag the widget anywhere on the desktop, or drag an edge/corner to resize it; click again to lock |
+| **Collapse / Expand** | Folds the widget to its title bar or restores it (same as clicking the title) |
 | **Settings… ⌘,** | Opens the Settings window |
 | **Launch at Login** | Toggles automatic startup at login |
 | **Quit ⌘Q** | Quits the app |
+
+### On the widget
+
+| Action | Result |
+|--------|--------|
+| **Click title bar** | Collapse / expand |
+| **Drag title bar** | Move the widget |
+| **Hover disk / memory bar** | Show percent used and used / total GB |
+| **Click disk / memory bar** | Pin (or unpin) that readout |
 
 ---
 

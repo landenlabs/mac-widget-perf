@@ -48,6 +48,11 @@ final class AppSettings: ObservableObject {
         configs[idx] = config
     }
 
+    func toggleCollapsed(id: String) {
+        guard let idx = configs.firstIndex(where: { $0.id == id }) else { return }
+        configs[idx].collapsed.toggle()
+    }
+
     func updatePosition(id: String, x: Double, y: Double) {
         guard let idx = configs.firstIndex(where: { $0.id == id }) else { return }
         configs[idx].positionX = x
