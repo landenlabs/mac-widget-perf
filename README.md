@@ -75,6 +75,24 @@ A lightweight, transparent **System Performance desktop widget** for macOS. Disp
 
 ## Installation
 
+### Homebrew
+
+```bash
+brew install --cask landenlabs/tap/mac-widget-perf
+```
+
+Upgrade with `brew upgrade --cask mac-widget-perf`. If Homebrew says the tap isn't trusted, run `brew trust --tap landenlabs/tap` first.
+
+### Download
+
+Download `MacWidgetPerf-v<version>.dmg` from the [Releases](https://github.com/landenlabs/mac-widget-perf/releases) page, open it and drag `MacWidgetPerf.app` to Applications. The app is not notarized. On first launch, if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
+
+To build the same universal `.dmg` and `.zip` locally (output goes to `dist/`, nothing is installed):
+
+```bash
+Packaging/make_dist.sh
+```
+
 ### Build from source
 
 ```bash
